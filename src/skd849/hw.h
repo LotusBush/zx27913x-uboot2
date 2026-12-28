@@ -54,10 +54,12 @@
 #define GPIO_LED_USB2_SIB	49U
 
 /* NAND geometry: Toshiba TC58NVG1S3H (ID 98 da 90 15, 2Gb 3.3V 8-bit,
- * parallel NAND on the ZX279131 Denali controller): 2K page + 128B OOB,
- * 64 pages/block = 128 KiB, 2048 blocks = 256 MiB, BCH ECC 8-bit/512B. */
+ * parallel NAND on the ZX279131 Denali controller): 2K page,
+ * 64 pages/block = 128 KiB, 2048 blocks = 256 MiB. Vendor u-boot programs
+ * the Denali spare/ECC to oob=64 / BCH 4-bit per 512 (registers read back
+ * oob=64, ecc=4/512, bytes=8); geometry is autodetected from registers. */
 #define NAND_PAGE_SIZE		2048U
-#define NAND_OOB_SIZE		128U
+#define NAND_OOB_SIZE		64U
 #define NAND_PAGES_PER_BLK	64U
 #define NAND_BLOCK_SIZE		(NAND_PAGE_SIZE * NAND_PAGES_PER_BLK)
 #define NAND_TOTAL_BLOCKS	2048U

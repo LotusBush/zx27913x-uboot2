@@ -428,10 +428,12 @@ void soc_reset(void)
 }
 
 /* ---------- Denali parallel NAND (ZX279131 SKD849, PIO/INDEX_ADDR) ----------
- * SKD849 flash = Toshiba TC58NVG1S3H 2Gb (256 MiB, 8-bit): ID 98 da 90 15 76,
- * 2K page + 128B OOB, 64 pages/block (128 KiB), BCH ECC 8-bit/512B (SoC ECC).
- * The Denali controller (0x01000000 regs / 0x01080000 data) is the same IP as
- * ZX279133; geometry/ECC are autodetected from the live controller registers. */
+ * SKD849 flash = Toshiba TC58NVG1S3H 2Gb (256 MiB, 8-bit): ID 98 da 90 15.
+ * 2K page, 64 pages/block (128 KiB block). The vendor u-boot programs the
+ * Denali controller with spare=64B and BCH 4-bit/512B (live 2026-12-28:
+ * "[NAND] Denali page=2048 oob=64 ppb=64 row3=1 ecc=4/512 bytes=8"), and
+ * the ZTE kernel adapts to that register value, so we snapshot and follow
+ * the live controller registers rather than hardcoding 128B/8-bit. */
 #define DENALI_REG_BASE		0x01000000UL
 #define DENALI_HOST_BASE	0x01080000UL
 
@@ -474,9 +476,9 @@ void soc_reset(void)
 
 static uint32_t g_dn_pages_per_blk = 64U;
 static uint32_t g_dn_page_size = 2048U;
-static uint32_t g_dn_oob_size = 128U;
+static uint32_t g_dn_oob_size = 64U;
 static uint32_t g_dn_oob_skip = 2U;
-static uint32_t g_dn_ecc_strength = 8U;
+static uint32_t g_dn_ecc_strength = 4U;
 static uint32_t g_dn_ecc_step = 512U;
 static uint32_t g_dn_ecc_bytes = 8U;
 static uint32_t g_dn_row3;
@@ -574,11 +576,11 @@ int nand_init(uint8_t id_out[4])
 
 	if (!g_dn_pages_per_blk) g_dn_pages_per_blk = 64U;
 	if (g_dn_page_size != 2048U) g_dn_page_size = 2048U;
-	if (!g_dn_oob_size) g_dn_oob_size = 128U;
+	if (!g_dn_oob_size) g_dn_oob_size = 64U;
 	if (!g_dn_oob_skip) g_dn_oob_skip = 2U;
 	if (!g_dn_ecc_step) g_dn_ecc_step = 512U;
 	if (g_dn_ecc_strength != 4U && g_dn_ecc_strength != 8U)
-		g_dn_ecc_strength = 8U;
+		g_dn_ecc_strength = 4U;
 	/* BCH bytes = ceil(strength * fls(step*8) / 16) * 2 */
 	{
 		uint32_t bits = g_dn_ecc_step * 8U, fls = 0;
@@ -806,7 +808,7 @@ int nand_write_page(uint32_t block, uint32_t page, const uint8_t *buf)
  * (paramtag at +0x3c006b), wlan 0x5800000, awifi 0xfc00000. */
 static const struct mtd_info_entry g_mtd_table_skd849[] = {
 	{ "boot",           0x0000000U, 0x0200000U },
-	{ "loader",         0x0020000U, 0x0200000U },
+	{ "loader",         0x0200000U, 0x0200000U },
 	{ "kernel0",        0x0200000U, 0x2000000U },
 	{ "kernel1",        0x2200000U, 0x2000000U },
 	{ "others",         0x4200000U, 0x0600000U },

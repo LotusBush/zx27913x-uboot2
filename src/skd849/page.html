@@ -168,7 +168,7 @@ button.mini{border:1px solid var(--border-strong);border-radius:8px;background:v
 <aside class="sidebar">
 <div class="sidebar-brand">
 <svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="15" x2="4" y2="15"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="15" x2="23" y2="15"></line></svg>
-<div class="title">SKD849 恢复模式<small>ZTE WRT · ZX279133</small></div>
+<div class="title">SKD849 恢复模式<small>ZTE WRT · ZX279131</small></div>
 </div>
 <div class="sidebar-controls">
 <div class="control-row"><div>🌓 主题</div><select id="theme_select"><option value="auto">自动</option><option value="light">浅色</option><option value="dark">深色</option></select></div>
@@ -204,10 +204,10 @@ button.mini{border:1px solid var(--border-strong);border-radius:8px;background:v
 <div class="card-main">
 <div class="sysinfo" id="deviceInfo">正在读取设备信息…</div>
 <div class="i w"><strong>ZWRT 一键刷机</strong>
-<ul><li>上传 ZWRT <b>squashfs-sysupgrade.tar</b>：kernel FIT 写入固定 <b>kernel1 0x2200000</b>（32M），root squashfs 写入 <b>UBI</b>（ubiconcat0 0x400000 30M + ubiconcat1 0x4c00000 179M，共 209M）；只读分区一律拒绝写入</li><li>刷机前会检查 UBI：未创建则自动创建，已创建则直接使用；写入 dynamic rootfs + rootfs_data 卷布局</li></ul></div>
+<ul><li>上传 ZWRT <b>squashfs-sysupgrade.tar</b>：kernel FIT 写入固定 <b>kernel1 0x2200000</b>（32M），root squashfs 写入 <b>UBI</b>（ubiconcat0 0x400000 30M + ubiconcat1a 0x4c00000 12M + ubiconcat1b 0x5c00000 160M，共 202M）；只读分区一律拒绝写入</li><li>刷机前会检查 UBI：未创建则自动创建，已创建则直接使用；写入 dynamic rootfs + rootfs_data 卷布局</li></ul></div>
 <div class="settings-page"><div class="settings-section">
 <h3 class="settings-heading">ZWRT sysupgrade 固件</h3>
-<p class="settings-help">整包先在内存解析 tar：kernel FIT 写 0x2200000（32M，ZTE slot 0x1e0 + FIT），root squashfs 写入 UBI（ubiconcat0 0x400000 30M + ubiconcat1 0x4c00000 179M）的 rootfs 卷，剩余空间建 rootfs_data；只读分区（boot、env、parameter tags、others、GN25L95）绝不触碰。</p>
+<p class="settings-help">整包先在内存解析 tar：kernel FIT 写 0x2200000（32M，ZTE slot 0x1e0 + FIT），root squashfs 写入 UBI（ubiconcat0 0x400000 30M + ubiconcat1a 0x4c00000 12M + ubiconcat1b 0x5c00000 160M）的 rootfs 卷，剩余空间建 rootfs_data；只读分区（boot、parameter tags、others、wlan、awifi）绝不触碰。</p>
 <label class="file"><input id="firmwareFile" type="file"><b>选择文件</b><span>未选择文件</span></label>
 </div></div>
 </div>
@@ -224,7 +224,7 @@ button.mini{border:1px solid var(--border-strong);border-radius:8px;background:v
 <div class="settings-page"><div class="settings-section">
 <h3 class="settings-heading">精简系统镜像</h3>
 <div class="i w"><strong>提示</strong>
-<ul><li id="ubH1">镜像写入 <span data-dev="boot"></span>（<span data-dev="boot_bytes"></span>，mt3 前 2 MiB），为 zxboot 槽镜像（0x1e0 厂商头 + FIT，内含 micro U-Boot）</li><li id="ubH2">只擦写这 2 MiB：原厂 boot（mtd1）与 UBI（ubiconcat0 起点 0x400000）均不受影响</li></ul></div>
+<ul><li id="ubH1">镜像写入 <span data-dev="boot"></span>（<span data-dev="boot_bytes"></span>，kernel0 前 2 MiB），为 zxboot 槽镜像（0x1e0 厂商头 + FIT，内含 micro U-Boot）</li><li id="ubH2">只擦写这 2 MiB：原厂 boot（mtd1）与 UBI（ubiconcat0 起点 0x400000）均不受影响</li></ul></div>
 <label class="file"><input id="ubootFile" type="file"><b>选择文件</b><span>未选择文件</span></label>
 </div></div>
 </div>
@@ -247,7 +247,7 @@ button.mini{border:1px solid var(--border-strong);border-radius:8px;background:v
 </div>
 <div class="settings-section">
 <h3 class="settings-heading">重建 UBI</h3>
-<div class="i w"><ul><li>重建会先分离 <span data-dev="ubi_device"></span>，整区擦除后重新附加，并创建一个占满剩余空间的 rootfs_data 卷</li><li>刷入 ZWRT sysupgrade 时会自动重建为 dynamic rootfs + rootfs_data 卷布局</li><li>SKD849 UBI 固定为 loader 布局：ubiconcat0 0x400000 30M + ubiconcat1 0x4c00000 179M（共 0xd100000 / 1672 块）；保留分区一律不动</li></ul></div>
+<div class="i w"><ul><li>重建会先分离 <span data-dev="ubi_device"></span>，整区擦除后重新附加，并创建一个占满剩余空间的 rootfs_data 卷</li><li>刷入 ZWRT sysupgrade 时会自动重建为 dynamic rootfs + rootfs_data 卷布局</li><li>SKD849 UBI 固定为 loader 布局：ubiconcat0 0x400000 30M + ubiconcat1a 0x4c00000 12M + ubiconcat1b 0x5c00000 160M（共 0xca00000 / 1616 块，跳过 wlan）；保留分区一律不动</li></ul></div>
 <div class="form-actions"><button id="rebuildButton" class="button button-danger">重建 UBI</button></div>
 </div>
 </div>
@@ -293,7 +293,7 @@ button.mini{border:1px solid var(--border-strong);border-radius:8px;background:v
 </div>
 <div class="settings-section">
 <h3 class="settings-heading">整片恢复</h3>
-<p class="settings-help">上传原厂 256 MiB 全量备份，只回写我们改动过的可写分区（kernel1 0x2200000 32M + UBI ubiconcat0/ubiconcat1 共 209M）；boot、env（0x180000）、parameter tags、others、GN25L95 等只读分区整块跳过，保留原厂兜底。</p>
+<p class="settings-help">上传原厂 256 MiB 全量备份，按地址顺序逐页回写 0x200000 之后的全部内容（kernel0/others/parameter tags/usercfg/…/wlan/awifi 原样恢复）；仅保留 0x0..0x200000 的原厂 U-Boot 不写。</p>
 <label class="file"><input id="allFlashFile" type="file"><b>选择文件</b><span>未选择文件</span></label>
 </div>
 </div>
@@ -570,7 +570,7 @@ async function refreshInfo(){
  }
  if(INFO.protocol!==PROTOCOL)logLine('✘ 页面协议 '+PROTOCOL+' 与设备协议 '+INFO.protocol+' 不一致','err');
  const bd=INFO.board||{};
- text('deviceInfo','机型：'+INFO.model+(bd.ports?'（'+bd.ports+'）':'')+' · SoC：ZX279133 · U-Boot：'+INFO.version+' · RAM / Flash：'+bytes(INFO.ram_bytes)+' / '+bytes(INFO.flash_bytes)+' · 分区 '+(INFO.mtd||[]).length+' 个 · 可用内存：'+bytes(limit('ram_max',0)));
+ text('deviceInfo','机型：'+INFO.model+(bd.ports?'（'+bd.ports+'）':'')+' · SoC：ZX279131 · U-Boot：'+INFO.version+' · RAM / Flash：'+bytes(INFO.ram_bytes)+' / '+bytes(INFO.flash_bytes)+' · 分区 '+(INFO.mtd||[]).length+' 个 · 可用内存：'+bytes(limit('ram_max',0)));
  text('sideVersion',(bd.version||INFO.version||'—')+(INFO.version?' · '+INFO.version:''));
  applyDevice();targetsKey='';
 }

@@ -48,21 +48,10 @@ model_get() {
                 publish)     echo "skd848-loader-full" ;;
                 *) return 1 ;;
             esac ;;
-        skd849)
-            case "$key" in
-                name)        echo "SKD849 (ZX279131)" ;;
-                soc)         echo "ZX279131" ;;
-                srcdir)      echo "$LL_ROOT/src/skd849" ;;
-                image)       echo "skd849_loader_slot.bin" ;;
-                image_name)  echo "SKD849 loader" ;;
-                loadaddr)    echo "0x93000000" ;;
-                publish)     echo "skd849-loader-full" ;;
-                *) return 1 ;;
-            esac ;;
         *)
             echo "unknown model: $m" >&2
             return 1 ;;
     esac
 }
 
-model_list() { echo "g7615 sg350h skd848 skd849"; }
+model_list() { echo "g7615 sg350h skd848"; }

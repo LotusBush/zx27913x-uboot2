@@ -2,6 +2,7 @@
 #include "hw.h"
 #include "flash.h"
 #include "board.h"
+#include "webapi.h"
 #include <stdarg.h>
 
 void *bw_memcpy(void *dst, const void *src, size_t n)
@@ -711,6 +712,7 @@ static void dn_restore_geometry(void)
 	dn_reg_w(D_CFG_NUM_DATA_BLOCKS, g_dn_geom_saved[8]);
 }
 
+static int g_dn_pg_wait = -1; /* -1 unknown, 1 wait INT_ACT, 0 skip */
 int g_nand_raw;   /* full-image restore: bypass per-partition whitelist */
 
 void nand_restore_raw(int enable)
@@ -765,7 +767,7 @@ int nand_write_page(uint32_t block, uint32_t page, const uint8_t *buf)
 {
 	uint32_t page_idx = block * g_dn_pages_per_blk + page;
 	static uint8_t dma_buf[NAND_PAGE_SIZE] __attribute__((aligned(64)));
-	uint32_t addr, st, mode = DENALI_MAP10;
+	uint32_t addr, st, st_pg = 0, mode = DENALI_MAP10;
 	nand_pump_maybe();
 
 	if (block >= NAND_TOTAL_BLOCKS || page >= g_dn_pages_per_blk)
@@ -779,12 +781,10 @@ int nand_write_page(uint32_t block, uint32_t page, const uint8_t *buf)
 	addr = (uint32_t)(uintptr_t)dma_buf;
 	dn_restore_geometry();
 
-	/* Page program needs the real NAND command sequence (U-Boot
-	 * nand_prog_page_begin_op -> chip->cmdfunc):
-	 *   SEQIN (0x80) + 2 column cycles + 3 row cycles,
-	 *   then DMA data (ECC enabled), then PAGEPROG (0x10) + wait R/B#.
-	 * The old code only did the MAP10 DMA transfer, so nothing was
-	 * actually programmed into the array. */
+	/* Page program sequence per U-Boot denali + Linux denali_exec_op:
+	 *   SEQIN (0x80) + 2 column + 3 row address cycles,
+	 *   DMA data transfer with ECC enabled (DMA_CMD_COMP = program done),
+	 *   PAGEPROG (0x10) + R/B# wait. */
 	dn_irq_clear();
 	dn_cmd(0x80);
 	dn_addr(0x00);
@@ -798,7 +798,6 @@ int nand_write_page(uint32_t block, uint32_t page, const uint8_t *buf)
 	dn_reg_w(D_DMA_ENABLE, 1);
 	(void)dn_reg_r(D_DMA_ENABLE);
 	dn_irq_clear();
-	/* Denali 32-bit DMA data transfer (U-Boot denali_setup_dma32, write=1) */
 	dn_host_w(mode | page_idx, 0x2000U | (1U << 8) | 1U);
 	dn_host_w(mode | ((addr >> 16) << 8), 0x2200U);
 	dn_host_w(mode | ((addr & 0xffffU) << 8), 0x2300U);
@@ -807,15 +806,41 @@ int nand_write_page(uint32_t block, uint32_t page, const uint8_t *buf)
 	dn_reg_w(D_DMA_ENABLE, 0);
 	dn_reg_w(D_ECC_ENABLE, 0);
 	dn_reg_w(D_TRANSFER_SPARE_REG, 0);
-	if (!(st & D_INTR__DMA_CMD_COMP) || (st & D_INTR__PROGRAM_FAIL))
+	if (!(st & D_INTR__DMA_CMD_COMP) || (st & D_INTR__PROGRAM_FAIL)) {
+		char m[128];
+		bsnprintf(m, sizeof(m), "[NAND] wp DMA fail blk=%u pg=%u st=%08x\n",
+		          block, page, (unsigned)st);
+		bprintf("%s", m);
+		web_log_add(m);
 		return -1;
+	}
 
-	/* PAGEPROG (0x10) then wait for R/B# completion. */
+	/* PAGEPROG (0x10). On the Denali DMA data phase DMA_CMD_COMP already
+	 * signals page-program completion; adapt: if the first programmed page
+	 * shows no fresh INT_ACT after PAGEPROG, don't wait for it on later
+	 * pages (chip is already idle). */
 	dn_irq_clear();
 	dn_cmd(0x10);
-	st = dn_wait_irq(D_INTR__INT_ACT | D_INTR__PROGRAM_FAIL, 3000000U);
-	if (!(st & D_INTR__INT_ACT) || (st & D_INTR__PROGRAM_FAIL))
+	if (g_dn_pg_wait != 0) {
+		uint32_t tmo = (g_dn_pg_wait < 0) ? 3000000U : 3000U;
+		st_pg = dn_wait_irq(D_INTR__INT_ACT | D_INTR__PROGRAM_FAIL, tmo);
+		if (g_dn_pg_wait < 0) {
+			g_dn_pg_wait = (st_pg & D_INTR__INT_ACT) ? 1 : 0;
+			char m[128];
+			bsnprintf(m, sizeof(m), "[NAND] wp diag blk=%u pg=%u dma_st=%08x pg_st=%08x pg_wait=%d\n",
+			          block, page, (unsigned)st, (unsigned)st_pg, g_dn_pg_wait);
+			bprintf("%s", m);
+			web_log_add(m);
+		}
+	}
+	if (st_pg & D_INTR__PROGRAM_FAIL) {
+		char m[128];
+		bsnprintf(m, sizeof(m), "[NAND] wp PG fail blk=%u pg=%u st=%08x\n",
+		          block, page, (unsigned)st_pg);
+		bprintf("%s", m);
+		web_log_add(m);
 		return -1;
+	}
 	return 0;
 }
 

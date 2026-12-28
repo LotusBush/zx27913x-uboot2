@@ -21,6 +21,14 @@
   kernel1 0x2200000+0x1e0；UBI = ubiconcat0 0x400000 30M + ubiconcat1 0x4c00000 176M（1648 blocks）。
   不写 env（env 模式已证明行不通，代码已删）。**已实机验证**（2026-12-25：网络/页面/复位键进 Web/
   重启/11 脚 LED/256 MiB 整片恢复并原厂 U-Boot 完整启动 Linux 4.1.25+），详见 [SKD848.md](SKD848.md)。
+- SKD849（ZX279131，创维 SK-D849，**并行 NAND** Toshiba TC58NVG1S3H 256 MiB，512 MiB DRAM）：
+  与 SKD848 同为 131G 分区布局，但闪存是 **Denali 并行 NAND**（reg 0x01000000/host 0x01080000，
+  2K page + 128B OOB，8-bit/512 ECC），不是 SPI-NAND；骨架自 `src/sg350h` 的 Denali 驱动重建，
+  131 网络栈按 `zx279131_eth.c`。同样仅 **kernel 槽模式**：131 slot 头（CRC@0x118）+ FIT 写
+  kernel0 前 2M，系统 FIT 在 kernel1 0x2200000，UBI = ubiconcat0 30M + ubiconcat1a 12M +
+  ubiconcat1b 160M（202M/1616 blk，跳过 wlan）。loader 产物 `skd849_loader_slot.bin`
+  （发布 `skd849-loader-full/`）。2026-12-28 初版：编译 + 全机型回归通过，**未实机验证**，
+  详见 [SKD849.md](SKD849.md)。
 
 所以：**不做公共框架抽取**。每个机型复制一套骨架（`src/<model>/`）再按本机型改。
 唯一共用的是 `scripts/`（构建入口/注册表）与文档；注册行只加不改别的机型。

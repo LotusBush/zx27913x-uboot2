@@ -1,8 +1,8 @@
-TOOLCHAIN ?= /home/work/zx21973x/Project/openwrt/ZWRT-mainline/staging_dir/toolchain-aarch64_cortex-a53_gcc-14.3.0_musl/bin
+TOOLCHAIN ?= /home/work/zx21973x/Project/openwrt/zx27913x-ZxWrt/staging_dir/toolchain-aarch64_cortex-a53_gcc-14.3.0_musl/bin
 CROSS := $(TOOLCHAIN)/aarch64-openwrt-linux-musl-
 CC := $(CROSS)gcc
 OBJCOPY := $(CROSS)objcopy
-MKIMAGE ?= /home/work/zx21973x/Project/openwrt/ZWRT-mainline/staging_dir/host/bin/mkimage
+MKIMAGE ?= /home/work/zx21973x/Project/openwrt/zx27913x-ZxWrt/staging_dir/host/bin/mkimage
 DTC_DIR ?= $(abspath ../../tools/dtc)
 
 ENV_BOOT ?= 0

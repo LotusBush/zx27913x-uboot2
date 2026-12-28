@@ -1664,6 +1664,21 @@ int restore_full_chunk(uint32_t off, const uint8_t *buf, uint32_t len,
 		}
 		if (rc)
 			break;
+		/* Read back the first page of each block right away: catches a
+		 * broken page-program path (e.g. missing SEQIN/PAGEPROG) before
+		 * the whole 256 MiB is written and the board is rebooted. */
+		{
+			static uint8_t rb[NAND_PAGE_SIZE];
+			if (nand_read_page(blk, 0, rb) != 0 ||
+			    bw_memcmp(rb, buf + (size_t)b * NAND_BLOCK_SIZE,
+			              NAND_PAGE_SIZE) != 0) {
+				bsnprintf(msg, msg_sz,
+				          "整片恢复: 读回校验失败 blk=%u（写入后首页不符）",
+				          blk);
+				rc = -1;
+				break;
+			}
+		}
 	}
 	nand_restore_raw(0);
 	web_job_progress("write", off + len, board_get()->flash_size);

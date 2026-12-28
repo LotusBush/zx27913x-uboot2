@@ -778,29 +778,46 @@ int nand_write_page(uint32_t block, uint32_t page, const uint8_t *buf)
 	dcache_clean_range(dma_buf, NAND_PAGE_SIZE);
 	addr = (uint32_t)(uintptr_t)dma_buf;
 	dn_restore_geometry();
+
+	/* Page program needs the real NAND command sequence (U-Boot
+	 * nand_prog_page_begin_op -> chip->cmdfunc):
+	 *   SEQIN (0x80) + 2 column cycles + 3 row cycles,
+	 *   then DMA data (ECC enabled), then PAGEPROG (0x10) + wait R/B#.
+	 * The old code only did the MAP10 DMA transfer, so nothing was
+	 * actually programmed into the array. */
+	dn_irq_clear();
+	dn_cmd(0x80);
+	dn_addr(0x00);
+	dn_addr(0x00);
+	dn_addr((uint8_t)(page_idx & 0xff));
+	dn_addr((uint8_t)((page_idx >> 8) & 0xff));
+	dn_addr((uint8_t)((page_idx >> 16) & 0xff));
+
 	dn_reg_w(D_ECC_ENABLE, 1);
 	dn_reg_w(D_TRANSFER_SPARE_REG, 0);
 	dn_reg_w(D_DMA_ENABLE, 1);
 	(void)dn_reg_r(D_DMA_ENABLE);
 	dn_irq_clear();
-	/* Denali 32-bit DMA page program (same sequence as U-Boot's
-	 * denali_setup_dma32 + denali_data_xfer; MAP01 PIO times out here). */
+	/* Denali 32-bit DMA data transfer (U-Boot denali_setup_dma32, write=1) */
 	dn_host_w(mode | page_idx, 0x2000U | (1U << 8) | 1U);
 	dn_host_w(mode | ((addr >> 16) << 8), 0x2200U);
 	dn_host_w(mode | ((addr & 0xffffU) << 8), 0x2300U);
 	dn_host_w(mode | 0x14000U, 0x2400U);
-	st = dn_wait_irq(D_INTR__DMA_CMD_COMP | D_INTR__INT_ACT |
-	                 D_INTR__PROGRAM_FAIL, 3000000U);
+	st = dn_wait_irq(D_INTR__DMA_CMD_COMP | D_INTR__PROGRAM_FAIL, 3000000U);
 	dn_reg_w(D_DMA_ENABLE, 0);
 	dn_reg_w(D_ECC_ENABLE, 0);
 	dn_reg_w(D_TRANSFER_SPARE_REG, 0);
-	if (!(st & (D_INTR__DMA_CMD_COMP | D_INTR__INT_ACT)))
+	if (!(st & D_INTR__DMA_CMD_COMP) || (st & D_INTR__PROGRAM_FAIL))
 		return -1;
-	if (st & D_INTR__PROGRAM_FAIL)
+
+	/* PAGEPROG (0x10) then wait for R/B# completion. */
+	dn_irq_clear();
+	dn_cmd(0x10);
+	st = dn_wait_irq(D_INTR__INT_ACT | D_INTR__PROGRAM_FAIL, 3000000U);
+	if (!(st & D_INTR__INT_ACT) || (st & D_INTR__PROGRAM_FAIL))
 		return -1;
 	return 0;
 }
-
 
 /* SKD849 factory partition table (256 MiB, 128 KiB blocks).
  * Verified against the whole-flash dump: kernel0 at 0x200000 (ZTE slot),

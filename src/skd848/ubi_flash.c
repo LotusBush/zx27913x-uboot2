@@ -1371,6 +1371,28 @@ static int su_flash_raw(uint32_t start_blk, uint32_t max_blks,
 	return 0;
 }
 
+/* Model gate helper: case-insensitive ASCII substring search. Used to verify
+ * an uploaded firmware / U-Boot image carries THIS loader's model identity
+ * (kernel DTB model/compatible or loader FIT description). */
+int img_has_model_token(const uint8_t *p, size_t n, const char *needle)
+{
+	size_t nl = 0, i;
+	while (needle[nl]) nl++;
+	if (!nl || n < nl) return 0;
+	for (i = 0; i + nl <= n; i++) {
+		size_t k = 0;
+		while (k < nl) {
+			uint8_t a = p[i + k], b = (uint8_t)needle[k];
+			if (a >= 'a' && a <= 'z') a -= 32;
+			if (b >= 'a' && b <= 'z') b -= 32;
+			if (a != b) break;
+			k++;
+		}
+		if (k == nl) return 1;
+	}
+	return 0;
+}
+
 int flash_sysupgrade_dynamic(const uint8_t *tar, size_t tar_len,
                              char *msg_buf, size_t msg_sz)
 {
@@ -1446,6 +1468,13 @@ int flash_sysupgrade_dynamic(const uint8_t *tar, size_t tar_len,
 	fit = kern_ptr + 0x1e0;
 	if (fit_extract_fdt(fit, (uint32_t)kern_len - 0x1e0U, &fdt_off, &fdt_len) != 0) {
 		bsnprintf(msg_buf, msg_sz, "kernel FIT 无 fdt");
+		return -1;
+	}
+	/* 机型门控: 固件 DTB 必须是本 loader 机型的 DTB（model/compatible 含机型名）。
+	 * 兄弟机型分区结构相同，只能靠镜像自带的 DTB 机型标识把关。 */
+	if (!img_has_model_token(fit + fdt_off, fdt_len, hw_get_model_name())) {
+		bsnprintf(msg_buf, msg_sz,
+		          "机型门控: 固件 DTB 不是 %s，拒绝刷入", hw_get_model_name());
 		return -1;
 	}
 	if (su_scan_dtb(fit + fdt_off, fdt_len, &k_off, &k_size,

@@ -435,6 +435,15 @@ static int do_commit(void)
 			bsnprintf(g_commit_msg, sizeof(g_commit_msg), "%s", msg);
 			return -1;
 		}
+		/* 机型门控: 上传的 U-Boot 镜像必须属于本 loader 机型（FIT 描述/内嵌 DTB
+		 * 含机型名），防止把兄弟机型的 loader 刷进来。 */
+		if (!img_has_model_token((const uint8_t *)WEB_STAGE_ADDR, g_w.size,
+		                         hw_get_model_name())) {
+			bsnprintf(msg, sizeof(msg),
+			          "机型门控: U-Boot 镜像不是 %s，拒绝写入", hw_get_model_name());
+			bsnprintf(g_commit_msg, sizeof(g_commit_msg), "%s", msg);
+			return -1;
+		}
 		rc = flash_loader((const uint8_t *)WEB_STAGE_ADDR, g_w.size);
 		if (rc) {
 			bsnprintf(msg, sizeof(msg), "写 loader 失败 (%d)", rc);

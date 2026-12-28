@@ -701,15 +701,23 @@ int nand_read_page(uint32_t block, uint32_t page, uint8_t *buf)
 
 static void dn_restore_geometry(void)
 {
-	dn_reg_w(D_ECC_CORRECTION, g_dn_geom_saved[0]);
-	dn_reg_w(D_PAGES_PER_BLOCK, g_dn_geom_saved[1]);
+	uint32_t steps = g_dn_page_size / g_dn_ecc_step;
+
+	/* Stock ZX279131 U-Boot leaves ECC_CORRECTION threshold and
+	 * CFG_DATA_BLOCK_SIZE cleared at handoff; never write pages with
+	 * those zeros.  Program the full Denali ECC geometry (same layout
+	 * Linux's denali_select_target() uses) so the controller's BCH
+	 * bytes are valid for a 4-bit/512 B, 2048+64 page. */
+	dn_reg_w(D_ECC_CORRECTION, 0x00010000U | (g_dn_ecc_strength & 0x1fU));
+	dn_reg_w(D_PAGES_PER_BLOCK, g_dn_pages_per_blk);
 	dn_reg_w(D_DEVICE_WIDTH, g_dn_geom_saved[2]);
 	dn_reg_w(D_TWO_ROW_ADDR_CYCLES, g_dn_geom_saved[3]);
-	dn_reg_w(D_DEVICE_MAIN_AREA_SIZE, g_dn_geom_saved[4]);
-	dn_reg_w(D_DEVICE_SPARE_AREA_SIZE, g_dn_geom_saved[5]);
-	dn_reg_w(D_CFG_DATA_BLOCK_SIZE, g_dn_geom_saved[6]);
-	dn_reg_w(D_CFG_LAST_DATA_BLOCK_SIZE, g_dn_geom_saved[7]);
-	dn_reg_w(D_CFG_NUM_DATA_BLOCKS, g_dn_geom_saved[8]);
+	dn_reg_w(D_DEVICE_MAIN_AREA_SIZE, g_dn_page_size);
+	dn_reg_w(D_DEVICE_SPARE_AREA_SIZE, g_dn_oob_size);
+	dn_reg_w(D_CFG_DATA_BLOCK_SIZE, g_dn_ecc_step);
+	dn_reg_w(D_CFG_LAST_DATA_BLOCK_SIZE, g_dn_ecc_step);
+	dn_reg_w(D_CFG_NUM_DATA_BLOCKS, steps ? steps : 4U);
+	dn_reg_w(D_SPARE_AREA_SKIP_BYTES, g_dn_oob_skip);
 }
 
 static int g_dn_pg_wait = -1; /* -1 unknown, 1 wait INT_ACT, 0 skip */

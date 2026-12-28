@@ -751,7 +751,7 @@ int ubi_rebuild_region(uint32_t start_blk, uint32_t nr_blks,
 			return -1;
 		}
 		formatted++;
-		web_job_progress("write", i + 1U, nr_blks);
+		web_job_progress("write", (i + 1U) * NAND_BLOCK_SIZE, nr_blks * NAND_BLOCK_SIZE);
 		nand_pump_service();
 		if ((formatted % 128U) == 0U || i + 1U == nr_blks)
 			bprintf("[SKD848] UBI rebuild progress: %u / %u blocks\n",
@@ -946,9 +946,9 @@ int flash_raw_ubi_region(uint32_t start_blk, uint32_t nr_blks,
 				        cleared, nr_blks - need_pebs);
 		}
 		if (wrote_peb < need_pebs)
-			web_job_progress("write", wrote_peb, need_pebs);
+			web_job_progress("write", wrote_peb * NAND_BLOCK_SIZE, need_pebs * NAND_BLOCK_SIZE);
 		else
-			web_job_progress("erase", cleared, nr_blks - need_pebs);
+			web_job_progress("erase", cleared * NAND_BLOCK_SIZE, (nr_blks - need_pebs) * NAND_BLOCK_SIZE);
 	}
 	}
 
@@ -1349,7 +1349,7 @@ static int su_flash_raw(uint32_t start_blk, uint32_t max_blks,
 	for (b = 0; b < max_blks && done < need; b++) {
 		uint32_t blk = start_blk + b;
 		uint32_t p;
-		web_job_progress("write", done, need);
+		web_job_progress("write", done * NAND_BLOCK_SIZE, need * NAND_BLOCK_SIZE);
 		if (nand_block_is_bad(blk))
 			continue;
 		if (nand_erase_block(blk) != 0) {
@@ -1373,7 +1373,7 @@ static int su_flash_raw(uint32_t start_blk, uint32_t max_blks,
 				nand_pump_service();
 		}
 		done++;
-		web_job_progress("write", done, need);
+		web_job_progress("write", done * NAND_BLOCK_SIZE, need * NAND_BLOCK_SIZE);
 	}
 	if (done < need) {
 		bsnprintf(msg, sz, "好块不足 (%u < %u)", done, need);
@@ -1600,7 +1600,7 @@ int mtd_restore_partition(uint32_t mtd_idx, const uint8_t *img, size_t img_len,
 				nand_pump_service();
 		}
 		done++;
-		web_job_progress("write", done, need_blks);
+		web_job_progress("write", done * NAND_BLOCK_SIZE, need_blks * NAND_BLOCK_SIZE);
 	}
 	if (done < need_blks) {
 		bsnprintf(msg_buf, msg_sz, "好块不足");

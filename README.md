@@ -13,6 +13,8 @@ protocol 3 API）、UBI 管理/重建、动态 sysupgrade、备份/整片选择�
 |---|---|---|---|
 | G7615 CT（G7615 第一代电信版） | ZX279132 | `src/g7615/` | 已实机验证；公开发布 `g7615_loader.uImage`（env 模板模式：写 others 0x320000 + env 0x280000） |
 | SG350H | ZX279133 | `src/sg350h/` | 已实机验证；公开发布 env 引导模式（`sg350h_loader_env.bin`），kernel 槽模式自用不发布 |
+| SKD848 | ZX279131 | `src/skd848/` | 已实机验证；kernel 槽模式（`skd848_loader_slot.bin`） |
+| SKD849 | ZX279131 | `src/skd849/` | 初版（2026-12-28，未实机验证）；kernel 槽模式（`skd849_loader_slot.bin`） |
 
 `src/<model>/` 内含自己的 Makefile、start.S、驱动(hw)、fit、解压、菜单、Web、UBI。
 唯一的全局注册点是 `scripts/lib/models.sh`（机型注册表）。

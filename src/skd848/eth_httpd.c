@@ -1361,14 +1361,6 @@ static void dispatch_http_request(struct tcp_conn *c)
 	const uint8_t *body = (const uint8_t *)UPLOAD_BUF_ADDR;
 	uint32_t body_len = c->rx_content_len;
 
-	/* If a chunk completes while the NAND job is pumping the network, the
-	 * web API refuses non-GET requests (g_web_pumping => 404). Defer the
-	 * dispatch to the normal main-loop path instead. */
-	if (g_web_pumping) {
-		c->dispatch_pending = 1;
-		return;
-	}
-
 	/* [UPL] debug line disabled */
 	(void)body_len;
 
@@ -1382,6 +1374,17 @@ static void dispatch_http_request(struct tcp_conn *c)
 	       j + 1 < sizeof(path))
 		path[j++] = req[i++];
 	path[j] = '\0';
+
+	/* While a NAND job pumps the network, only the lightweight GET
+	 * /api/status and /api/log are served (the job progress UI polls them);
+	 * every other request is deferred to the normal main-loop path. */
+	if (g_web_pumping &&
+	    !(bw_strcmp(method, "GET") == 0 &&
+	      (bw_strcmp(path, "/api/status") == 0 ||
+	       bw_strncmp(path, "/api/log", 8) == 0))) {
+		c->dispatch_pending = 1;
+		return;
+	}
 
 	{
 	int handled = webapi_handle(method, path, body, body_len, &r);
@@ -1948,8 +1951,17 @@ static void web_pump_net(void)
 	g_web_pumping = 1;
 	eth_poll_rx();
 	for (i = 0; i < TCP_SLOTS; i++) {
-		if (g_conns[i].state != TS_FREE && g_conns[i].resp_active)
-			tcp_pump_tx(&g_conns[i]);
+		struct tcp_conn *c = &g_conns[i];
+		if (c->state == TS_FREE)
+			continue;
+		/* Serve pending status/log GETs so the progress UI stays alive
+		 * while the main loop is busy inside a long NAND write job. */
+		if (c->dispatch_pending) {
+			c->dispatch_pending = 0;
+			dispatch_http_request(c);
+		}
+		if (c->state != TS_FREE && c->resp_active)
+			tcp_pump_tx(c);
 	}
 	g_web_pumping = 0;
 }

@@ -368,7 +368,7 @@ button.mini{border:1px solid var(--border-strong);border-radius:8px;background:v
 <script>
 'use strict';
 const PROTOCOL=3;
-const PHASE={erase:'擦除中',write:'写入中',verify:'校验中'};
+const PHASE={erase:'正在擦除',write:'正在写入',verify:'正在校验'};
 let INFO={names:{},limits:{},board:{},mtd:[],board_data:[]};
 let STATUS={busy:false,job:{},write:{},backup:{},ubi:{attached:false,volumes:[]},log:{}};
 let localBusy=false,rebooting=false,activeXHR=null,cancelled=false,activeWrite=0,uploaded=null,upStart=0;
@@ -501,6 +501,7 @@ async function upload(op,target,file,opts){
  try{
   await waitJob(o.job);
   upStart=performance.now();
+  text('state','正在上传');
   for(let off=0;off<file.size;off+=o.chunk){
    if(cancelled)throw new Error('传输已取消');
    const part=file.slice(off,Math.min(off+o.chunk,file.size));
@@ -526,16 +527,18 @@ async function upload(op,target,file,opts){
      if(s.write.id===o.id&&s.write.next>=off+part.size){r={job:0};break}
     }
    }
-   text('state','写入中');
+   text('state','正在上传');
    uploaded={done:off+part.size,total:file.size};
    if(r.job)await waitJob(r.job,{fast:true});
   }
   uploaded=null;
   if(opts.beforeCommit)opts.beforeCommit();
-  text('state','校验并提交');
+  text('state','正在写入');
   const c=await api('POST','/api/job',{op:'write-commit',id:o.id});
   activeWrite=0;
-  return await waitJob(c.job,opts.commit);
+  const done=await waitJob(c.job,opts.commit);
+  text('state','写入完成');
+  return done;
  }catch(e){
   uploaded=null;
   if(activeWrite){const id=activeWrite;activeWrite=0;try{await job('write-abort',{id})}catch(_){}}
@@ -552,7 +555,7 @@ function endTransfer(){el('progressBar').style.display='none';text('barText','')
 function showStatus(){
  const s=STATUS,j=s.job||{},w=s.write||{},b=s.backup||{};
  if(b.state==='streaming'){bar(b.sent,b.size);text('state','备份下载中');text('transfer',bytes(b.sent)+' / '+bytes(b.size))}
- else if(uploaded&&j.state==='running'&&!activeXHR){showTransfer(uploaded.done,uploaded.total);text('state',PHASE[j.phase]||'写入中')}
+ else if(uploaded&&j.state==='running'&&!activeXHR){showTransfer(uploaded.done,uploaded.total);text('state','正在上传')}
  else if(j.state==='running'&&j.total&&!activeXHR){bar(j.phase==='verify'?j.total:j.done,j.total);text('state',PHASE[j.phase]||'处理中');text('transfer',bytes(j.done)+' / '+bytes(j.total))}
  else if(!localBusy){text('state',s.busy?(w.state==='open'||w.state==='failed'?'写入会话未结束':b.state==='ready'?'备份待下载':'设备忙'):'就绪');if(!activeXHR)endTransfer()}
  renderTargets();ubiTable();controls();

@@ -21,6 +21,9 @@ all: loader.uImage skd848_loader_slot.bin
 
 HEADERS := $(wildcard *.h)
 
+page_data.h: page.html mkpage.py
+	python3 mkpage.py page.html page_data.h
+
 %.o: %.c $(HEADERS)
 	$(CC) $(CFLAGS) -c $< -o $@
 

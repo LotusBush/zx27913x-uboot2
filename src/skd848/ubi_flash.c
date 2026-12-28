@@ -752,6 +752,7 @@ int ubi_rebuild_region(uint32_t start_blk, uint32_t nr_blks,
 		}
 		formatted++;
 		web_job_progress("write", i + 1U, nr_blks);
+		nand_pump_service();
 		if ((formatted % 128U) == 0U || i + 1U == nr_blks)
 			bprintf("[SKD848] UBI rebuild progress: %u / %u blocks\n",
 				i + 1U, nr_blks);
@@ -867,6 +868,7 @@ int flash_raw_ubi_region(uint32_t start_blk, uint32_t nr_blks,
 				bsnprintf(msg_buf, msg_sz, "擦除物理块 %u 失败", blk);
 				return -1;
 			}
+			nand_pump_service();
 
 			build_clean_ec_page(pg, ec, target_seq);
 			if (nand_write_page(blk, 0, pg) != 0) {
@@ -886,6 +888,8 @@ int flash_raw_ubi_region(uint32_t start_blk, uint32_t nr_blks,
 					bsnprintf(msg_buf, msg_sz, "写入数据失败 (%u:%u)", blk, p);
 					return -1;
 				}
+				if ((p & 0x7U) == 0U)
+					nand_pump_service();
 			}
 			if (nand_read_page(blk, 0, pg) != 0 || be32_r(pg) != UBI_EC_MAGIC) {
 				ubi_invalidate_cache();
@@ -908,6 +912,8 @@ int flash_raw_ubi_region(uint32_t start_blk, uint32_t nr_blks,
 						  "回读数据不一致 (%u:%u)", blk, p);
 					return -1;
 				}
+				if ((p & 0x7U) == 0U)
+					nand_pump_service();
 			}
 			wrote_peb++;
 			if ((wrote_peb % 16U) == 0 || wrote_peb == need_pebs)
@@ -930,6 +936,7 @@ int flash_raw_ubi_region(uint32_t start_blk, uint32_t nr_blks,
 				bsnprintf(msg_buf, msg_sz, "写入空闲 EC 头失败 (%u)", blk);
 				return -1;
 			}
+			nand_pump_service();
 		}
 
 		if (wrote_peb >= need_pebs) {
@@ -1349,6 +1356,7 @@ static int su_flash_raw(uint32_t start_blk, uint32_t max_blks,
 			bsnprintf(msg, sz, "擦除 %u 失败", blk);
 			return -1;
 		}
+		nand_pump_service();
 		for (p = 0; p < NAND_PAGES_PER_BLK; p++) {
 			uint32_t off = (done * NAND_PAGES_PER_BLK + p) * NAND_PAGE_SIZE;
 			bw_memset(pg, 0xff, NAND_PAGE_SIZE);
@@ -1361,8 +1369,11 @@ static int su_flash_raw(uint32_t start_blk, uint32_t max_blks,
 				bsnprintf(msg, sz, "写入 %u:%u 失败", blk, p);
 				return -1;
 			}
+			if ((p & 0x7U) == 0U)
+				nand_pump_service();
 		}
 		done++;
+		web_job_progress("write", done, need);
 	}
 	if (done < need) {
 		bsnprintf(msg, sz, "好块不足 (%u < %u)", done, need);
@@ -1572,6 +1583,7 @@ int mtd_restore_partition(uint32_t mtd_idx, const uint8_t *img, size_t img_len,
 			bsnprintf(msg_buf, msg_sz, "擦除 %u 失败", blk);
 			return -1;
 		}
+		nand_pump_service();
 		for (p = 0; p < NAND_PAGES_PER_BLK; p++) {
 			uint32_t off = (done * NAND_PAGES_PER_BLK + p) * NAND_PAGE_SIZE;
 			bw_memset(pg, 0xff, NAND_PAGE_SIZE);
@@ -1584,6 +1596,8 @@ int mtd_restore_partition(uint32_t mtd_idx, const uint8_t *img, size_t img_len,
 				bsnprintf(msg_buf, msg_sz, "写入 %u:%u 失败", blk, p);
 				return -1;
 			}
+			if ((p & 0x7U) == 0U)
+				nand_pump_service();
 		}
 		done++;
 		web_job_progress("write", done, need_blks);

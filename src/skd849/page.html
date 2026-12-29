@@ -454,6 +454,8 @@ function showTransfer(done,total){
  const sec=Math.max(.01,(performance.now()-upStart)/1000);
  bar(done,total);text('transfer',bytes(done)+' / '+bytes(total)+' · '+bytes(done/sec)+'/s');
 }
+const CRC32_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);t[n]=c>>>0}return t})();
+function crc32hex(u8){let c=0xffffffff;for(let i=0;i<u8.length;i++)c=CRC32_T[(c^u8[i])&0xff]^(c>>>8);return ((c^0xffffffff)>>>0).toString(16).padStart(8,'0')}
 function transfer(url,body,base,total){
  return new Promise((resolve,reject)=>{
   const xhr=new XMLHttpRequest();activeXHR=xhr;controls();
@@ -496,14 +498,22 @@ async function upload(op,target,file,opts){
   for(let off=0;off<file.size;off+=o.chunk){
    if(cancelled)throw new Error('传输已取消');
    const part=file.slice(off,Math.min(off+o.chunk,file.size));
+   const want=crc32hex(new Uint8Array(await part.arrayBuffer()));
    let r=null;
    for(let tries=0;!r;tries++){
-    try{r=await transfer('/api/write/'+o.id+'?offset='+off,part,off,file.size)}
+    try{
+     const resp=await transfer('/api/write/'+o.id+'?offset='+off,part,off,file.size);
+     if(resp&&resp.crc&&String(resp.crc).toLowerCase()!==want){
+      logLine('分段 '+bytes(off)+' CRC 不符 ('+resp.crc+' != '+want+')，重传…','err');
+      if(tries>=6)throw new Error('分段 '+bytes(off)+' 上传 CRC 校验失败');
+      await sleep(150);continue;
+     }
+     r=resp;
+    }
     catch(e){
-     if(e.status||cancelled||tries>=2)throw e;
-     logLine('分段 '+bytes(off)+' 传输中断，重试…','err');await sleep(1000);
-     const s=await refreshStatus();
-     if(s.write.id===o.id&&s.write.next>=off+part.size){r={job:0};break}
+     if(e.status||cancelled||tries>=6)throw e;
+     logLine('分段 '+bytes(off)+' 传输中断，重试…','err');await sleep(500);
+     try{await refreshStatus()}catch(_){}
     }
    }
    text('state','写入中');
